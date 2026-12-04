@@ -502,6 +502,8 @@ class VwapPiercingEngine(ILogic):
                     if ds.state == STATE_SEEK_PIERCING:
                         ts = str(row[DATE_TIME])
                         self.__check_seek_piercing(ds, row, ts)
+                    elif ds.state == STATE_SEEK_RECLAIM:
+                        self.__check_reclaim_vwap_break(ds, row, str(row[DATE_TIME]))
 
             self.last_processed_candle_ts = candle_data[DATE_TIME].iloc[-1]
 
@@ -1512,6 +1514,10 @@ class VwapPiercingEngine(ILogic):
                         and self.__check_abandon_incomplete_setup(ds, ts):
                     continue
 
+                if ds.state == STATE_SEEK_RECLAIM \
+                        and self.__check_reclaim_vwap_break(ds, row, ts):
+                    continue
+
                 if ds.state == STATE_SEEK_PIERCING:
                     self.__check_seek_piercing(ds, row, ts)
 
@@ -1788,21 +1794,30 @@ class VwapPiercingEngine(ILogic):
         else:
             self.__log(f"[{ts}] ({ds.direction}) PIERCING {self.__fmt_candle(row)}")
 
+    def __check_reclaim_vwap_break(self, ds: _DirectionState, row, ts):
+        if ds.piercing_candle is None \
+                or float(row[VWAP]) <= float(ds.piercing_candle[HIGH_PRICE]):
+            return False
+
+        msg = (f"[{ts}] ({ds.direction}) VWAP {float(row[VWAP]):.2f} rose above piercing high "
+               f"{float(ds.piercing_candle[HIGH_PRICE]):.2f}; abandoning reclaim search")
+        if self.mode == Mode.LIVE:
+            print(self.logic_name, ":", msg)
+        else:
+            self.__log(msg)
+        self.__reset_incomplete_setup(ds)
+        self.__check_seek_piercing(ds, row, ts)
+        return True
+
     def __check_reclaim(self, ds: _DirectionState, row, vwap, ts):
         """True (and transitions state) if this row reclaims; caller logs the miss case.
 
-        Reclaim is defined as this row's Close moving back inside the piercing candle's body
-        on the opposite side (user-requested behavior): for BUY piercing, reclaim means the
-        candle closed below the piercing candle's Close; for SELL piercing, closed above it.
+        A reclaim closes back across VWAP from the piercing candle: below VWAP for BUY and above
+        VWAP for SELL.
         """
         if ds.piercing_candle is None:
             return False
-        piercing_close = float(ds.piercing_candle[CLOSE_PRICE])
-        if ds.direction == "BUY":
-            reclaimed = float(row[CLOSE_PRICE]) < piercing_close
-        else:
-            reclaimed = float(row[CLOSE_PRICE]) > piercing_close
-        if not reclaimed:
+        if not pattern_rules.is_reclaimed(row, vwap, ds.direction):
             return False
         ds.reclaim_candle = row
         # keep track of the main-interval VWAP that this reclaim was measured against for history

@@ -15,6 +15,7 @@ from BusinessLogic.vwap_piercing_option_buy.Logic.piercing_engine import (
     Mode,
     STATE_IN_TRADE,
     STATE_SEEK_PIERCING,
+    STATE_SEEK_RECLAIM,
     STATE_SEEK_CONFIRM_ENTRY,
     VwapPiercingEngine,
     _DirectionState,
@@ -232,7 +233,7 @@ class EntryStopOrderTests(unittest.TestCase):
         }
         reclaim = {
             OPEN_PRICE: 103.0, HIGH_PRICE: 104.0, LOW_PRICE: 101.0,
-            CLOSE_PRICE: 103.0, VWAP: 100.0,
+            CLOSE_PRICE: 99.0, VWAP: 100.0,
         }
 
         did_reclaim = self.engine._VwapPiercingEngine__check_reclaim(
@@ -253,6 +254,62 @@ class EntryStopOrderTests(unittest.TestCase):
             exchange="NSE",
             market_type="OPT",
         )
+
+    def test_reclaim_requires_close_below_vwap(self):
+        ds = _DirectionState("BUY")
+        ds.piercing_candle = {
+            OPEN_PRICE: 99.0, HIGH_PRICE: 105.0, LOW_PRICE: 98.0,
+            CLOSE_PRICE: 104.0, VWAP: 100.0,
+        }
+
+        for close in (100.0, 103.0):
+            with self.subTest(close=close):
+                reclaim = {
+                    OPEN_PRICE: 103.0, HIGH_PRICE: 104.0, LOW_PRICE: 101.0,
+                    CLOSE_PRICE: close, VWAP: 100.0,
+                }
+                did_reclaim = self.engine._VwapPiercingEngine__check_reclaim(
+                    ds, reclaim, 100.0, "2026-11-05 09:40:00")
+
+                self.assertFalse(did_reclaim)
+                self.assertIsNone(ds.reclaim_candle)
+
+    def test_vwap_above_piercing_high_abandons_reclaim_and_checks_new_piercing(self):
+        self.engine.mode = Mode.BACKTEST
+        self.engine.log_fn = Mock()
+        ds = _DirectionState("BUY")
+        ds.state = STATE_SEEK_RECLAIM
+        ds.piercing_candle = {
+            OPEN_PRICE: 99.0, HIGH_PRICE: 105.0, LOW_PRICE: 98.0,
+            CLOSE_PRICE: 104.0, VWAP: 100.0,
+        }
+        row = {
+            DATE_TIME: "2026-11-05 09:45:00",
+            OPEN_PRICE: 104.0, HIGH_PRICE: 107.0, LOW_PRICE: 103.0,
+            CLOSE_PRICE: 106.0, VWAP: 105.1,
+        }
+        check_new_piercing = Mock()
+        self.engine._VwapPiercingEngine__check_seek_piercing = check_new_piercing
+
+        abandoned = self.engine._VwapPiercingEngine__check_reclaim_vwap_break(
+            ds, row, str(row[DATE_TIME]))
+
+        self.assertTrue(abandoned)
+        self.assertEqual(ds.state, STATE_SEEK_PIERCING)
+        self.assertIsNone(ds.piercing_candle)
+        check_new_piercing.assert_called_once_with(ds, row, str(row[DATE_TIME]))
+
+    def test_vwap_equal_to_piercing_high_does_not_abandon_reclaim(self):
+        ds = _DirectionState("BUY")
+        ds.state = STATE_SEEK_RECLAIM
+        ds.piercing_candle = {HIGH_PRICE: 105.0}
+        row = {VWAP: 105.0}
+
+        abandoned = self.engine._VwapPiercingEngine__check_reclaim_vwap_break(
+            ds, row, "2026-11-05 09:45:00")
+
+        self.assertFalse(abandoned)
+        self.assertEqual(ds.state, STATE_SEEK_RECLAIM)
 
     def test_pending_order_fill_uses_broker_fill_price_and_quantity(self):
         broker = Mock()
