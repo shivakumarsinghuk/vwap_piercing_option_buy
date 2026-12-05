@@ -220,7 +220,7 @@ class VwapPiercingEngine(ILogic):
         # but harmless (idempotent), and fixes the actual race here at the source.
         self.quotes_utility.set_trade_utility(self.trade_utility)
         self.config_data = self.obj_ui_adapter_config.get_data()
-        self.log_to_gsheet = getattr(args, "log_to_gsheet", True)
+        self.log_to_gsheet = getattr(args, "log_to_gsheet", False)
         self.obj_paper_trade_writer = UserInterfacePaperTrade(args.key) if self.log_to_gsheet else None
 
         # executor.py --test_mode true --date YYYY-MM-DD: replay that trading date instead of
@@ -709,7 +709,7 @@ class VwapPiercingEngine(ILogic):
         now = datetime.now(IST)
         reference_price = ds.current_trade.sl_hit.option_price if reason == "SL" \
             else ds.current_trade.exit5_eod.option_price
-        if getattr(self, "log_to_gsheet", True):
+        if getattr(self, "log_to_gsheet", False):
             self.obj_order_log_writer.write_order(order_log_row(
                 timestamp=now.strftime("%H:%M:%S"),
                 date=now.strftime("%Y-%m-%d"),
@@ -1007,11 +1007,11 @@ class VwapPiercingEngine(ILogic):
         # PaperTradeData records a normal LIVE trade only after the broker confirms its exit fill.
         # Replay test mode preserves the prior behavior of writing before its immediate SELL.
         if not ds.paper_trade_logged:
-            if getattr(self, "log_to_gsheet", True):
+            if getattr(self, "log_to_gsheet", False):
                 self.obj_paper_trade_writer.write_trade(ds.current_trade, self.candle_interval_minutes,
                                                         describe_exit_outcomes(ds.current_trade))
             ds.paper_trade_logged = True
-            if getattr(self, "log_to_gsheet", True):
+            if getattr(self, "log_to_gsheet", False):
                 print(self.logic_name, f": ({ds.direction}) Trade closed ({reason}) @ {self.__fmt_option_price(close_option_price)}, logged to PaperTradeData:",
                       ds.current_trade.trade_type, ds.current_trade.option_name)
             else:
@@ -1113,7 +1113,7 @@ class VwapPiercingEngine(ILogic):
         # one OrderLog row per attempt, success or failure -- a stuck exit shows up as repeated
         # FAILED rows until one goes through. Wall-clock time: this is when the real order was sent.
         now = datetime.now(IST)
-        if getattr(self, "log_to_gsheet", True):
+        if getattr(self, "log_to_gsheet", False):
             self.obj_order_log_writer.write_order(order_log_row(
                 timestamp=now.strftime("%H:%M:%S"),
                 date=now.strftime("%Y-%m-%d"),

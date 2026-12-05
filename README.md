@@ -2,15 +2,16 @@
 
 ## Run executor.py
 
-Run these commands from the repository root. Replace the `--key` value with
-the path to your broker credentials JSON file.
+Run these commands from the repository root. Broker credentials must be provided
+in a YAML file. Runtime schedule settings are in
+`Config/strategy_config.json`; Google Sheets is optional and used only for
+trade-output logging.
 
 ### Run one logic
 
 ```bash
 python3 executor.py \
-	--userinterface gsheet \
-	--key ../bankniftyorb-2b0a4e15319b.json \
+	--login-yaml /path/to/broker_login.yml \
 	--logic vwap_piercing_options_buy
 ```
 
@@ -22,13 +23,17 @@ Pass multiple logic names after a single `--logic` option:
 
 ```bash
 python3 executor.py \
-	--userinterface gsheet \
-	--key ../bankniftyorb-2b0a4e15319b.json \
+	--login-yaml /path/to/broker_login.yml \
 	--logic vwap_piercing_options vwap_piercing_options_buy
 ```
 
 Available logic names are `example`, `vwap_piercing_options`, and
 `vwap_piercing_options_buy`.
+
+The runtime interval and session window are configured in
+`Config/strategy_config.json` (`candle_interval`, `start_time`, and `end_time`).
+Google Sheets trade-output logging is disabled by default; set
+`--log-to-gsheet true --key <service_account.json>` to enable it.
 
 ## Real order placement
 

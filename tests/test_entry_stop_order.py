@@ -60,6 +60,7 @@ class EntryStopOrderTests(unittest.TestCase):
         self.engine.candle_interval_minutes = 5
         self.engine.last_candle_data = None
         self.engine.obj_paper_trade_writer = Mock()
+        self.engine.log_to_gsheet = True
         self.engine._VwapPiercingEngine__now = Mock(return_value=datetime(2026, 11, 11, 10, 18))
         self.engine._VwapPiercingEngine__ltp = Mock(return_value=90.0)
         self.engine._VwapPiercingEngine__update_mae_mfe_point = Mock()
