@@ -36,8 +36,8 @@ from zoneinfo import ZoneInfo
 
 import pandas_market_calendars as mcal
 
-from BusinessLogic.vwap_piercing_option_buy.UserInterface.gsheet.login.login import UserInterfaceLogin
-from BusinessLogic.vwap_piercing_option_buy.UserInterface.gsheet.config.config import UserInterfaceConfig
+from BusinessLogic.vwap_piercing_option_buy.UserInterface.yaml.login.login import UserInterfaceLogin
+from BusinessLogic.vwap_piercing_option_buy.UserInterface.adapter.config.config import UserInterfaceAdapterConfig
 from BusinessLogic.vwap_piercing_option_buy.UserInterface.gsheet.backtest.backtest import UserInterfaceBackTest
 from BusinessLogic.vwap_piercing_option_buy.Logic.backtest_engine import run_backtest_for_day, describe_exit_outcomes, STATUS_NO_DATA
 from BrokerUtility.broker_platform.zebu.zebumynt_utility import zebumynt_utitlity
@@ -58,7 +58,8 @@ def get_trading_days_between(start_date_str, end_date_str):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Backtest the VWAP Piercing pattern over a range of trading days")
-    parser.add_argument("--key", type=str, required=True, help="Path to the service account json file")
+    parser.add_argument("--login-yaml", type=str, required=True, help="Path to the broker login YAML file")
+    parser.add_argument("--key", type=str, required=True, help="Path to the service account JSON file for output")
     parser.add_argument("--days", type=int, default=None,
                         help="Calendar-day lookback from yesterday (default: 30 if --start-date/--end-date not given)")
     parser.add_argument("--start-date", type=str, default=None, help="Range start, YYYY-MM-DD (inclusive)")
@@ -75,13 +76,13 @@ if __name__ == "__main__":
     if args.days is not None and args.start_date is not None:
         parser.error("use either --days or --start-date/--end-date, not both")
 
-    login = UserInterfaceLogin(args.key).get_data()
+    login = UserInterfaceLogin(args.login_yaml).get_data()
     obj_utility_manager: utility_manager = utility_manager(manual_kite_login=args.manual_kite_login)
     broker = obj_utility_manager.get_utility_object(login).get_broker_utility()
     
     candle_interval = args.interval
     if candle_interval is None:
-        candle_interval = int(UserInterfaceConfig(args.key).get_data().candle_interval)
+        candle_interval = int(UserInterfaceAdapterConfig(args).get_data().candle_interval)
     print("Using candle interval:", candle_interval, "minutes")
 
     if args.start_date:
