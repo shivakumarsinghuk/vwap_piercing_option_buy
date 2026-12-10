@@ -8,10 +8,10 @@
   "_comment_trade_days": "Allow real order placement on these weekdays. The strategy still runs and logs paper trades on other days. Use [\"All\"] for every day, [\"Monday\"] for Mondays only, or a list such as [\"Monday\", \"Tuesday\"].",
   "trade_days": ["Monday", "Tuesday", "Thursday"],
 
-  "_comment_order_type": "Order type for ordinary entry/exit orders: \"MARKET\" or \"LIMIT\". Reclaim entries use SL; configured target exits use LIMIT.",
+  "_comment_order_type": "Order type for exits: \"MARKET\" or \"LIMIT\". Entry BUYs are always MARKET when the LTP trigger is reached; configured target exits use LIMIT.",
   "order_type": "MARKET",
 
-  "_comment_entry_stop_limit_offset": "Entry stop-limit BUY limit price = piercing-candle-high trigger + this many price points.",
+  "_comment_entry_stop_limit_offset": "Legacy setting retained for compatibility; entry BUYs are now MARKET orders sent when LTP reaches the piercing-candle-high trigger.",
   "entry_stop_limit_offset": 0.5,
 
   "_comment_target_exit": "Resting SELL limit target after entry fills. Supported values: EXIT1, EXIT2, EXIT3, EXIT4_10, EXIT4_20, EXIT4_30, EXIT4_40.",

@@ -203,10 +203,9 @@ class EntryStopOrderTests(unittest.TestCase):
             market_type="OPT",
         )
 
-    def test_confirmed_reclaim_submits_stop_limit_immediately(self):
+    def test_confirmed_reclaim_waits_for_ltp_trigger_without_submitting_order(self):
         broker = Mock()
         broker.OPTION_MARKET_TYPE = "OPT"
-        broker.place_order.return_value = "entry-123"
         self.engine.mode = Mode.LIVE
         self.engine.test_mode = False
         self.engine.place_orders = True
@@ -242,19 +241,91 @@ class EntryStopOrderTests(unittest.TestCase):
 
         self.assertTrue(did_reclaim)
         self.assertEqual(ds.state, STATE_SEEK_CONFIRM_ENTRY)
-        self.assertEqual(ds.entry_order_id, "entry-123")
-        self.assertTrue(ds.entry_order_required)
+        self.assertFalse(ds.entry_order_required)
+        broker.place_order.assert_not_called()
+
+    def test_entry_trade_places_market_buy_even_if_configured_order_type_is_limit(self):
+        broker = Mock()
+        broker.OPTION_MARKET_TYPE = "OPT"
+        broker.place_order.return_value = "entry-123"
+        self.engine.mode = Mode.LIVE
+        self.engine.test_mode = False
+        self.engine.place_orders = True
+        self.engine.logic_name = "test"
+        self.engine.option_type = "CE"
+        self.engine.signal_option_symbol = "NIFTY-CE"
+        self.engine.order_cfg = {
+            "order_type": "LIMIT",
+            "limit_buffer_percent": 1.0,
+            "product_type": "MIS",
+            "exchange": "NSE",
+            "order_route": "api",
+            "lot_size": 65,
+            "lot_count": 1,
+        }
+        self.engine.trade_utility = SimpleNamespace(get_broker_utility=lambda: broker)
+        self.engine.preselected_options = {"CE": ("NIFTY-CE", 0.0)}
+        self.engine.obj_order_log_writer = Mock()
+        self.engine.session_date_str = "2026-11-05"
+        self.engine.trade_date_str = "2026-11-05"
+        self.engine.last_candle_data = None
+        self.engine.quotes_utility = Mock()
+        self.engine._VwapPiercingEngine__ltp = Mock(return_value=106.0)
+        self.engine._VwapPiercingEngine__place_target_exit_order = Mock()
+        ds = _DirectionState("BUY")
+        ds.piercing_candle = {
+            DATE_TIME: "2026-11-05 09:30:00", OPEN_PRICE: 99.0, HIGH_PRICE: 105.0,
+            LOW_PRICE: 98.0, CLOSE_PRICE: 104.0, VWAP: 100.0,
+        }
+        ds.reclaim_candle = {
+            DATE_TIME: "2026-11-05 09:35:00", OPEN_PRICE: 103.0, HIGH_PRICE: 104.0,
+            LOW_PRICE: 101.0, CLOSE_PRICE: 103.0, VWAP: 100.0,
+        }
+        ds.reclaim_vwap = 100.0
+
+        self.engine._VwapPiercingEngine__enter_trade(ds, 105.0, "09:45:00")
+
         broker.place_order.assert_called_once_with(
             tradingsymbol="NIFTY-CE",
             transaction_type="BUY",
             quantity=65,
             product="MIS",
-            order_type="SL",
-            price=105.5,
-            trigger_price=105.0,
+            order_type="MARKET",
+            price=0,
+            trigger_price=0.0,
             exchange="NSE",
             market_type="OPT",
         )
+
+    def test_live_entry_is_sent_only_when_ltp_reaches_piercing_high(self):
+        self.engine.test_mode = False
+        self.engine.logic_name = "test"
+        self.engine.signal_option_symbol = "NIFTY-CE"
+        self.engine.session_date_str = "2026-11-05"
+        self.engine.last_candle_data = pd.DataFrame([{
+            DATE_TIME: "2026-11-05 09:50:00",
+            OPEN_PRICE: 104.0, HIGH_PRICE: 105.0, LOW_PRICE: 103.0,
+            CLOSE_PRICE: 104.5, VWAP: 100.0,
+        }])
+        self.engine.quotes_utility = Mock()
+        self.engine.quotes_utility.get_ltp_high_watermark.return_value = None
+        self.engine._VwapPiercingEngine__ltp = Mock(side_effect=[104.99, 105.0])
+        self.engine._VwapPiercingEngine__get_latest_vwap = Mock(return_value=100.0)
+        self.engine._VwapPiercingEngine__now = Mock(
+            return_value=datetime(2026, 11, 5, 9, 50))
+        self.engine._VwapPiercingEngine__has_acceptable_top_wick = Mock(return_value=True)
+        enter_trade = Mock()
+        self.engine._VwapPiercingEngine__enter_trade = enter_trade
+        ds = _DirectionState("BUY")
+        ds.piercing_candle = {HIGH_PRICE: 105.0, LOW_PRICE: 98.0}
+        ds.reclaim_candle = {DATE_TIME: "2026-11-05 09:40:00"}
+
+        self.engine._VwapPiercingEngine__check_entry_trigger_live(ds)
+        enter_trade.assert_not_called()
+
+        self.engine._VwapPiercingEngine__check_entry_trigger_live(ds)
+
+        enter_trade.assert_called_once_with(ds, 105.0, "09:50:00")
 
     def test_reclaim_requires_close_below_vwap(self):
         ds = _DirectionState("BUY")

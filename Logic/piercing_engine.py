@@ -1826,13 +1826,6 @@ class VwapPiercingEngine(ILogic):
         msg = f"[{ts}] ({ds.direction}) RECLAIM {self.__fmt_candle(row, vwap)}"
         if self.mode == Mode.LIVE:
             print(self.logic_name, ":", msg)
-            if not self.test_mode and self.place_orders:
-                if self.order_cfg["order_route"] == "webhook":
-                    print(self.logic_name, ": Stop-limit entry requires the broker API route so order fills "
-                          "can be tracked; no entry order was sent")
-                    self.__reset_incomplete_setup(ds)
-                    return True
-                self.__place_entry_stop_order(ds)
         else:
             self.__log(msg)
         return True
@@ -2073,7 +2066,7 @@ class VwapPiercingEngine(ILogic):
                 ds.order_quantity = filled_quantity
             elif self.place_orders:
                 if self.__place_real_order(option_symbol, "BUY", self.__order_quantity(),
-                                           option_price, "Entry"):
+                                           option_price, "Entry", order_type="MARKET"):
                     ds.order_quantity = self.__order_quantity()
                 else:
                     print(self.logic_name, f": ({ds.direction}) Real BUY order FAILED for {option_symbol} "

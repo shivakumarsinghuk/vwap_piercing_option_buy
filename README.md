@@ -45,9 +45,8 @@ Entries and exits can send real orders through the broker utility
 | --- | --- |
 | `place_order` | Normal LIVE runs. `false` (default) = paper trade only. `true` = BUY the option on entry and SELL it on exit (SL, 14:50 force exit, end of day, executor stop). |
 | `place_order_in_test_mode` | `--test_mode true --date ...` replays only, independent of `place_order`. Default `false`. |
-| `order_type` | `MARKET` or `LIMIT` for ordinary entry/exit orders. The reclaim stop-entry uses `SL` (stop-limit). |
-| `limit_buffer_percent`, `tick_size` | `LIMIT` only: BUY at LTP + buffer%, SELL at LTP - buffer%, rounded to the tick size. Also rounds stop-limit prices to the exchange tick. |
-| `entry_stop_limit_offset` | Price points added to the piercing-candle-high trigger for the stop-limit BUY placed after reclaim. Default `0.5`. |
+| `order_type` | `MARKET` or `LIMIT` for exits. Entry BUYs are always `MARKET` when LTP reaches the piercing-candle-high trigger. |
+| `limit_buffer_percent`, `tick_size` | `LIMIT` only: BUY at LTP + buffer%, SELL at LTP - buffer%, rounded to the tick size. |
 | `target_exit` | The resting SELL limit target placed after a real entry fills. Supported values: `EXIT1` (piercing length, default), `EXIT2` (2× piercing length), `EXIT3` (+7 points), and `EXIT4_10`, `EXIT4_20`, `EXIT4_30`, `EXIT4_40` (+10/+20/+30/+40 points). |
 | `product_type` | `MIS` (intraday) or `NRML`. |
 | `exchange` | Exchange prefix passed to the broker (`NSE` for Fyers). |
@@ -56,8 +55,7 @@ Entries and exits can send real orders through the broker utility
 Backtests never place orders. Order failures are handled as follows:
 
 - An ordinary LIVE entry BUY fails: the trade remains paper-tracked and no SELL
-  is sent for it. If the reclaim stop-entry cannot be submitted, the incomplete
-  setup is reset rather than falling back to an unprotected market BUY.
+  is sent for it.
 - Exit SELL fails, normal LIVE: the trade stays open and the SELL is retried on
   the next exit check.
 - Exit SELL fails, test mode: the failure is ignored and the trade is closed
@@ -69,13 +67,10 @@ type and prevent historical premium-band reselection for that type. For example,
 type continues to use normal historical premium-band selection. This flag is
 valid only with `--test_mode true`.
 
-In normal LIVE mode with order placement enabled, a confirmed reclaim submits a
-broker-side BUY stop-limit order immediately: trigger price is the piercing
-candle's High, and limit price is that High plus `entry_stop_limit_offset`.
-The strategy waits for the broker's fill status before managing the trade,
-uses the reported filled quantity, and cancels an unfilled order when the
-setup expires. This stop-entry flow requires the broker API route; webhook
-orders are not used because the engine must poll the broker order status.
+In normal LIVE mode with order placement enabled, the strategy waits for the
+confirmed reclaim and then monitors LTP. When LTP reaches the piercing candle's
+High, it submits a BUY MARKET order. The `order_type` setting does not change
+entry orders; it applies to exits.
 
 After the entry fills, the strategy places a broker-side SELL LIMIT for the
 configured `target_exit`. If the option price reaches the strategy's stop-loss
