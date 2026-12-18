@@ -21,6 +21,24 @@ class TestExecutorOptions(TestCase):
         self.assertFalse(args.userinterface)
         self.assertFalse(args.log_to_gsheet)
         self.assertIsNone(args.key)
+        self.assertIsNone(args.interval)
+
+    def test_interval_override_is_available_for_two_reverse_candle(self):
+        args = validate_arguments([
+            "--login-yaml", str(self.login_yaml),
+            "--logic", "two_reverse_candle",
+            "--interval", "10",
+        ])
+
+        self.assertEqual(args.interval, 10)
+
+    def test_interval_override_requires_two_reverse_candle_logic(self):
+        with self.assertRaises(SystemExit):
+            validate_arguments([
+                "--login-yaml", str(self.login_yaml),
+                "--logic", "example",
+                "--interval", "10",
+            ])
 
     def test_logging_requires_key(self):
         with self.assertRaises(SystemExit):
