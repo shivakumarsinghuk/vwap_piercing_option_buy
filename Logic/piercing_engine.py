@@ -274,7 +274,9 @@ class VwapPiercingEngine(ILogic):
         self.pre_requisite_start_time = (self.__now() + timedelta(seconds=10)).strftime('%H:%M:%S')
         self.execution_start_time = self.config_data.start_time
         self.execution_stop_time = self.config_data.end_time
-        self.candle_interval_minutes = int(self.config_data.candle_interval)
+        interval_override = getattr(args, "interval", None)
+        self.candle_interval_minutes = int(
+            interval_override if interval_override is not None else self.config_data.candle_interval)
         self.piercing_start_time = pattern_rules.compute_piercing_start_time(self.execution_start_time)
 
         # timestamp of the last candle processed per series, not a row count -- the signal option

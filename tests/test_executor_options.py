@@ -23,21 +23,40 @@ class TestExecutorOptions(TestCase):
         self.assertIsNone(args.key)
         self.assertIsNone(args.interval)
 
-    def test_interval_override_is_available_for_two_reverse_candle(self):
+    def test_single_logic_interval_override_is_available(self):
         args = validate_arguments([
             "--login-yaml", str(self.login_yaml),
-            "--logic", "two_reverse_candle",
+            "--logic", "sd1sd2",
             "--interval", "10",
         ])
 
         self.assertEqual(args.interval, 10)
+        self.assertEqual(args.interval_overrides, {"sd1sd2": 10})
 
-    def test_interval_override_requires_two_reverse_candle_logic(self):
+    def test_named_interval_overrides_can_differ_per_logic(self):
+        args = validate_arguments([
+            "--login-yaml", str(self.login_yaml),
+            "--logic", "sd1sd2", "two_reverse_candle",
+            "--interval", "sd1sd2=5",
+            "--interval", "two_reverse_candle=15",
+        ])
+
+        self.assertEqual(args.interval_overrides, {"sd1sd2": 5, "two_reverse_candle": 15})
+
+    def test_unnamed_interval_requires_one_logic(self):
+        with self.assertRaises(SystemExit):
+            validate_arguments([
+                "--login-yaml", str(self.login_yaml),
+                "--logic", "sd1sd2", "two_reverse_candle",
+                "--interval", "10",
+            ])
+
+    def test_interval_override_rejects_logic_without_candle_interval(self):
         with self.assertRaises(SystemExit):
             validate_arguments([
                 "--login-yaml", str(self.login_yaml),
                 "--logic", "example",
-                "--interval", "10",
+                "--interval", "example=10",
             ])
 
     def test_logging_requires_key(self):
